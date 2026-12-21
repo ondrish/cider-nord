@@ -100,10 +100,10 @@ body.body--dark {
   --selected-bg: #3b4a56;
   --special-marker: #b48ead;
   --accent-soft: #3c4a57;
-  --imm-accent-text: #88c0d0;
+  --imm-accent-text: #a3cdda;
   --imm-accent-icon: #88c0d0;
   --imm-accent-ui: #88c0d0;
-  --imm-link: #96b1cb;
+  --imm-link: #b6c8da;
   --imm-selection-bg: #3b4252;
   --imm-selected-bg: #3b4a56;
   --imm-current-card: #434c5e;
@@ -119,7 +119,9 @@ body.body--dark {
   --float-bg: linear-gradient(to bottom, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.05)), color-mix(in srgb, #2a303b 94%, transparent);
   --float-ring: inset 0 0 0 1px rgba(236, 239, 244, 0.10), inset 0 1px 0 rgba(236, 239, 244, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.22);
   --float-blur: blur(22px) saturate(140%);
-  --imm-glass: rgba(46, 52, 64, 0.84);
+  --imm-glass: rgba(46, 52, 64, 0.85);
+  --imm-highlight: #ebcb8b;
+  --imm-special: #ba98b4;
 }
 
 body.body--light {
@@ -167,10 +169,10 @@ body.body--light {
   --selected-bg: #cddee8;
   --special-marker: #8d748d;
   --accent-soft: #dce7ee;
-  --imm-accent-text: #88c0d0;
+  --imm-accent-text: #a3cdda;
   --imm-accent-icon: #88c0d0;
   --imm-accent-ui: #88c0d0;
-  --imm-link: #96b1cb;
+  --imm-link: #b6c8da;
   --imm-selection-bg: #3b4252;
   --imm-selected-bg: #3b4a56;
   --imm-current-card: #434c5e;
@@ -186,7 +188,9 @@ body.body--light {
   --float-bg: linear-gradient(to bottom, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.42)), color-mix(in srgb, #eceff4 90%, transparent);
   --float-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 0 0 1px #d3d9e4;
   --float-blur: blur(22px) saturate(140%);
-  --imm-glass: rgba(46, 52, 64, 0.84);
+  --imm-glass: rgba(46, 52, 64, 0.85);
+  --imm-highlight: #ebcb8b;
+  --imm-special: #ba98b4;
 }
 
 /* Cider's High Contrast mode (html.a11y-high-contrast): maximum-contrast Nord tokens */
@@ -533,7 +537,6 @@ body.body--dark, body.body--light {
     background: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: 14px;
-    transition: background-color .15s ease, border-color .15s ease;
   }
   .gallery-item-card:hover { background: var(--surface-2); border-color: var(--accent-ui); }
   .themes-grid > * {
@@ -793,14 +796,26 @@ body.body--dark, body.body--light {
     outline-offset: 2px;
   }
 
-  /* reduced motion: the OS setting AND Cider's own toggle; [no-reduced-motion] (spinners) stays alive */
+  /* Match the specificity of the notification popover, buttons and list items. */
   @media (prefers-reduced-motion: reduce) {
-    *:not([no-reduced-motion]), *:not([no-reduced-motion])::before, *:not([no-reduced-motion])::after { transition: none; animation: none; }
-    .gallery-item-card:hover, .settings-category-tile:hover { transform: none; }
+    *:not([no-reduced-motion]),
+    *:not([no-reduced-motion])::before,
+    *:not([no-reduced-motion])::after,
+    :is(.q-menu, .c-btn, .c-listitem):not([no-reduced-motion]) {
+      transition: none;
+      animation: none;
+    }
+    :is(.gallery-item-card, .settings-category-tile):hover:not([no-reduced-motion]) { transform: none; }
   }
   html[reduced-motion=true] & {
-    *:not([no-reduced-motion]), *:not([no-reduced-motion])::before, *:not([no-reduced-motion])::after { transition: none; animation: none; }
-    .gallery-item-card:hover, .settings-category-tile:hover { transform: none; }
+    *:not([no-reduced-motion]),
+    *:not([no-reduced-motion])::before,
+    *:not([no-reduced-motion])::after,
+    :is(.q-menu, .c-btn, .c-listitem):not([no-reduced-motion]) {
+      transition: none;
+      animation: none;
+    }
+    :is(.gallery-item-card, .settings-category-tile):hover:not([no-reduced-motion]) { transform: none; }
   }
 
   /* ---- Text on accent fills: computed per accent for 4.5:1 */

@@ -8,12 +8,23 @@
 
 
 body.body--dark, body.body--light {
-  --lyric-sweep: var(--highlight);
+  --lyric-sweep: var(--highlight-text);
   --lyric-sung: var(--accent-text);
   --lyric-active: var(--text);
   --selected-marker: var(--special-marker);
   --star: var(--highlight);
   --eq-bars-bg-color: var(--success);
+
+  /* Inherited var() references resolve on the body. Rebind them on dark player glass. */
+  [class*='immersive-player'] {
+    --lyric-sweep: var(--imm-highlight);
+    --lyric-sung: var(--imm-accent-text);
+    --lyric-active: var(--text);
+    --star: var(--imm-highlight);
+    --special: var(--imm-special);
+    --special-marker: var(--imm-special);
+    --selected-marker: var(--imm-special);
+  }
 
   [sfc-name='Explicit'] svg { fill: var(--warning); }
   [sfc-name='RouterView'] { --chip-color: var(--success-text); }

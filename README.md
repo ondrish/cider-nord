@@ -60,15 +60,11 @@ offline.
 
 ## Accessibility
 
-Every colour a rule paints with is a named role, and each role lists the surfaces it may sit on.
-`build.py` checks every role on every surface, in both appearances and with every accent, and fails
-below WCAG AA: 4.5:1 for text (including links and muted text on hovered rows, and text on accent
-fills), 3:1 for icons, focus rings, selected-row markers, progress, switches, input and checkbox
-borders and the scrollbar thumb. Translucent surfaces are checked composited over their worst-case
-backdrop. Captions on artwork cards sit on a scrim sized so they reach 4.5:1 even over a pure white
-cover, and the immersive player uses fixed dark glass instead of artwork-derived colours. Cider's
-High Contrast mode switches the theme to maximum-contrast Nord tokens. Keyboard focus is always
-visible in the accent colour.
+The build checks the colour pairs listed in `ROLES` for all nine accents, in Light and Dark,
+with High Contrast both on and off. It uses 4.5:1 for text and 3:1 for icons and controls.
+The immersive player and artwork caption checks use white artwork behind the glass or scrim.
+These checks cover the declared colours. Changes to Cider's markup, opacity or styles can still
+affect the rendered result.
 
 ## Transparency
 
@@ -96,6 +92,17 @@ All CSS is generated from one token table:
 ```sh
 python3 build.py --report
 ```
+
+To verify the checked-in CSS and manifest without writing files, run the following commands
+from the repository root. The tests use only the Python standard library.
+
+```sh
+python3 build.py --check --report
+python3 -m unittest
+```
+
+The report identifies the lowest ratio for each pair. The optional selector check runs only
+when a local Cider snapshot is available at `local/tools/cider-live-identifiers.txt.gz`.
 
 Edit the token table in `build.py`, not the CSS. `preview/` holds the same CSS with `!important`
 applied (what ThemeKit does at load), for live previews.

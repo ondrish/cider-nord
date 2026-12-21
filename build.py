@@ -11,9 +11,10 @@ Outputs (next to this file):
 Component rules only reference semantic tokens; raw Nord colours live in the token table.
 The build fails if any text/fill pair misses its WCAG contrast target.
 """
+import argparse
+import math
 import pathlib
 import re
-import sys
 
 VERSION = "1.1.1"
 HERE = pathlib.Path(__file__).resolve().parent
@@ -152,7 +153,7 @@ def base_text(mode):
         "link": nudge_all(NORD[9] if mode == "dark" else NORD[10], away, text_bgs(s), 4.5),
     }
 
-def accent_tokens(seed, mode, with_immersive=True):
+def accent_tokens(seed, mode):
     s = SURFACES[mode]
     bt = base_text(mode)
     fill, on = fill_and_on(seed, mode)
@@ -166,7 +167,7 @@ def accent_tokens(seed, mode, with_immersive=True):
                           lambda c: all(contrast(fg, c) >= 4.5 for fg in (s["text"], s["text-2"])))
     surfaces = text_bgs(s) + [sel, row_hover]
     text = nudge_all(seed, away, surfaces, 4.5)                               # accent as small text
-    icon = nudge_all(seed, away, text_bgs(s), 3.0)                            # accent as icon / large text
+    icon = nudge_all(seed, away, text_bgs(s) + [s["surface-2"]], 3.0)  # includes hovered buttons
     ui = nudge_all(seed, away, text_bgs(s) + [s["surface-2"], selected, row_hover], 3.0)  # rings, fills, markers
     label = nudge_all(seed, away, [s["bg-crust"]], 4.5)
     special_marker = nudge_all(NORD[15], away, [selected, s["bg-mantle"], s["bg-crust"]], 3.0)
@@ -195,15 +196,26 @@ def accent_tokens(seed, mode, with_immersive=True):
         "special-marker": special_marker,
         "accent-soft": mix(s["bg-base"], fill, 0.16),
     }
-    if with_immersive:
-        # immersive is a fixed dark context: derive it from this accent's DARK set, in both modes
-        d = accent_tokens(seed, "dark", with_immersive=False)
-        db = base_text("dark")
-        t.update({"imm-accent-text": d["accent-text"], "imm-accent-icon": d["accent-icon"],
-                  "imm-accent-ui": d["accent-ui"], "imm-link": db["link"],
-                  "imm-selection-bg": d["selection-bg"], "imm-selected-bg": d["selected-bg"],
-                  "imm-current-card": NORD[2]})
     return t
+
+
+def accent_pair(seed):
+    """Compute each appearance once. Both use the same dark player over artwork."""
+    pair = {mode: accent_tokens(seed, mode) for mode in SURFACES}
+    dark = pair["dark"]
+    immersive = {}
+    for role, target in IMM_ROLES.items():
+        color = base_text("dark")["link"] if role == "link" else dark[role]
+        immersive["imm-" + role] = nudge(color, NORD[6], IMM_OVER_WHITE, target)
+    immersive.update({
+        "imm-selection-bg": dark["selection-bg"],
+        "imm-selected-bg": dark["selected-bg"],
+        "imm-current-card": NORD[2],
+    })
+    for t in pair.values():
+        t.update(immersive)
+    return pair
+
 
 def row_hover_of(mode):
     return NORD[1] if mode == "dark" else mix(NORD[6], NORD[4], 0.6)
@@ -211,20 +223,22 @@ def row_hover_of(mode):
 def control_thumb(mode):
     return SURFACES[mode]["bg-base"] if mode == "dark" else "#ffffff"
 
-def composite(rgba_alpha, over):
-    """(hex, alpha) composited over a hex backdrop."""
-    h, a = rgba_alpha
-    return mix(over, h, a)
-
-# immersive glass over artwork: alpha chosen so Snow Storm text keeps 4.5 even over pure white art
 IMM_GLASS = NORD[0]
+
+
+def glass_over_white(alpha):
+    """Round toward white so a fractional channel cannot overstate contrast."""
+    return hexc(math.ceil(255 - (255 - v) * alpha) for v in rgb(IMM_GLASS))
+
+
 def imm_alpha():
-    for i in range(50, 101):
+    for i in range(72, 101):
         a = i / 100
-        bg = composite((IMM_GLASS, a), "#ffffff")
+        bg = glass_over_white(a)
         if contrast(NORD[6], bg) >= 4.5 and contrast("#c2c9d6", bg) >= 4.5:
-            return max(a, 0.72)
+            return a
     raise SystemExit("no immersive alpha")
+
 
 def scrim_alpha():
     """Black scrim alpha under artwork captions: Snow Storm text at 90% opacity must reach 4.5:1
@@ -236,11 +250,13 @@ def scrim_alpha():
             return a
     raise SystemExit("no scrim alpha")
 
+IMM_ALPHA = imm_alpha()
+IMM_OVER_WHITE = glass_over_white(IMM_ALPHA)
+IMM_ROLES = {"accent-text": 4.5, "accent-icon": 3.0, "accent-ui": 3.0, "link": 4.5}
 SCRIM = scrim_alpha()
-check("art caption (90% Snow Storm) / scrim over white", mix(mix("#ffffff", "#000000", SCRIM), NORD[6], 0.9),
-      mix("#ffffff", "#000000", SCRIM), 4.5)
 
-def mode_tokens(mode):
+
+def mode_tokens(mode, accent):
     s = SURFACES[mode]
     away = NORD[6] if mode == "dark" else NORD[0]
     t = {k: v for k, v in s.items() if k != "text-muted-seed"}
@@ -288,7 +304,7 @@ def mode_tokens(mode):
     check(f"{mode} on-success", t["on-success"], t["success-fill"], 4.5)
     check(f"{mode} nav-fill text", nav_on, nav_fill, 4.5)
     check(f"{mode} nav-fill/sidebar (state)", nav_fill, s["bg-crust"], 3.0)
-    t.update(accent_tokens(NORD[8], mode))
+    t.update(accent)
     t["shadow"] = "rgba(0, 0, 0, 0.35)" if mode == "dark" else "rgba(46, 52, 64, 0.12)"
     t["nav-hover"] = mix(s["bg-crust"], NORD[2] if mode == "dark" else NORD[6], 0.55)
     t["current-card"] = NORD[2] if mode == "dark" else "#f8f9fb"
@@ -310,11 +326,13 @@ def mode_tokens(mode):
         t["float-bg"] = "linear-gradient(to bottom, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.42)), color-mix(in srgb, " + s["bg-base"] + " 90%, transparent)"
         t["float-ring"] = "inset 0 0 0 1px rgba(255, 255, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 0 0 1px " + s["border"]
     t["float-blur"] = "blur(22px) saturate(140%)"
-    a = imm_alpha()
-    t["imm-glass"] = f"rgba(46, 52, 64, {a})"
-    imm = composite((IMM_GLASS, a), "#ffffff")
-    for fg, lab in ((NORD[6], "text"), ("#c2c9d6", "text-muted"), (t["imm-accent-icon"], "accent-icon")):
-        check(f"{mode} immersive {lab}/glass over white art", fg, imm, 3.0 if lab == "accent-icon" else 4.5)
+    r, g, b = rgb(IMM_GLASS)
+    t["imm-glass"] = f"rgba({r}, {g}, {b}, {IMM_ALPHA})"
+    for role, index, target in (("highlight", 13, 4.5), ("special", 15, 3.0)):
+        t["imm-" + role] = nudge(NORD[index], NORD[6], IMM_OVER_WHITE, target)
+        check(f"{mode} immersive {role}/glass over white art", t["imm-" + role], IMM_OVER_WHITE, target)
+    for fg, lab in ((NORD[6], "text"), (NORD[4], "text-2"), ("#c2c9d6", "text-muted")):
+        check(f"{mode} immersive {lab}/glass over white art", fg, IMM_OVER_WHITE, 4.5)
     return t
 
 # ---------------------------------------------------------------- CSS
@@ -330,7 +348,7 @@ def font_faces():
     """Rubik + Inter (OFL) shipped inside the CSS as data: URIs: no third-party request, works
     offline, and Cider's URL rewriting (rule-level only, so @font-face urls would break) is moot."""
     import base64, json
-    ranges = json.loads((FONTS / "ranges.json").read_text())
+    ranges = json.loads((FONTS / "ranges.json").read_text(encoding="utf-8"))
     out = []
     for fam, file in (("Nord Rubik", "rubik"), ("Nord Inter", "inter")):
         for sub in ("latin", "latin-ext", "cyrillic"):
@@ -424,6 +442,15 @@ CIDER_VARS = """
   color: var(--text);
   font-family: var(--fontFamily);
 """
+
+REDUCED_MOTION = """*:not([no-reduced-motion]),
+    *:not([no-reduced-motion])::before,
+    *:not([no-reduced-motion])::after,
+    :is(.q-menu, .c-btn, .c-listitem):not([no-reduced-motion]) {
+      transition: none;
+      animation: none;
+    }
+    :is(.gallery-item-card, .settings-category-tile):hover:not([no-reduced-motion]) { transform: none; }"""
 
 COMPONENTS = """
   /* Quasar colour fills carry their own text (e.g. the "name cannot be empty" banner) */
@@ -667,7 +694,6 @@ COMPONENTS = """
     background: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: 14px;
-    transition: background-color .15s ease, border-color .15s ease;
   }
   .gallery-item-card:hover { background: var(--surface-2); border-color: var(--accent-ui); }
   .themes-grid > * {
@@ -927,14 +953,12 @@ COMPONENTS = """
     outline-offset: 2px;
   }
 
-  /* reduced motion: the OS setting AND Cider's own toggle; [no-reduced-motion] (spinners) stays alive */
+  /* Match the specificity of the notification popover, buttons and list items. */
   @media (prefers-reduced-motion: reduce) {
-    *:not([no-reduced-motion]), *:not([no-reduced-motion])::before, *:not([no-reduced-motion])::after { transition: none; animation: none; }
-    .gallery-item-card:hover, .settings-category-tile:hover { transform: none; }
+    %(reduced_motion)s
   }
   html[reduced-motion=true] & {
-    *:not([no-reduced-motion]), *:not([no-reduced-motion])::before, *:not([no-reduced-motion])::after { transition: none; animation: none; }
-    .gallery-item-card:hover, .settings-category-tile:hover { transform: none; }
+    %(reduced_motion)s
   }
 
   /* ---- Text on accent fills: computed per accent for 4.5:1 */
@@ -973,32 +997,43 @@ def base_css(tokens):
     out.append("/* Cider's High Contrast mode (html.a11y-high-contrast): maximum-contrast Nord tokens */")
     out.append(block("html.a11y-high-contrast body.body--dark", HC["dark"]))
     out.append(block("html.a11y-high-contrast body.body--light", HC["light"]))
-    out.append(f"{SCOPE} {{{CIDER_VARS}{COMPONENTS.replace('%(scrim)s', f'{SCRIM:.2f}')}}}")
+    components = COMPONENTS.replace("%(scrim)s", f"{SCRIM:.2f}").replace("%(reduced_motion)s", REDUCED_MOTION)
+    out.append(f"{SCOPE} {{{CIDER_VARS}{components}}}")
     return "\n\n".join(out) + "\n"
 
-def accent_css(slug, label, idx):
-    d, l = accent_tokens(NORD[idx], "dark"), accent_tokens(NORD[idx], "light")
+def accent_css(label, idx, pair):
     out = [HEADER.format(ver=VERSION, what=f"accent: {label} (nord{idx})")]
     out.append("/* Enable on top of the base, one accent at a time. Only redefines accent tokens. */")
     # higher specificity than the base token blocks, so stacking never depends on load order
-    out.append(block("html body.body--dark", d))
-    out.append(block("html body.body--light", l))
+    out.append(block("html body.body--dark", pair["dark"]))
+    out.append(block("html body.body--light", pair["light"]))
     return "\n\n".join(out) + "\n"
 
 # Aurora: Nord's own split of roles across the UI. Frost stays primary (accent),
 # Aurora colours carry emphasis and meaning.
-def aurora_css(tokens):
+def aurora_css():
     """Aurora assigns colour by meaning, never as a rainbow:
        yellow = the line being sung / starred items, red = loved / explicit, purple = your selection,
        green = library (yours) + good news, orange = live (radio, concerts), Frost stays the accent."""
     out = [HEADER.format(ver=VERSION, what="Aurora layer (colour by meaning; stack on any base/accent)")]
     rules = """
-  --lyric-sweep: var(--highlight);
+  --lyric-sweep: var(--highlight-text);
   --lyric-sung: var(--accent-text);
   --lyric-active: var(--text);
   --selected-marker: var(--special-marker);
   --star: var(--highlight);
   --eq-bars-bg-color: var(--success);
+
+  /* Inherited var() references resolve on the body. Rebind them on dark player glass. */
+  [class*='immersive-player'] {
+    --lyric-sweep: var(--imm-highlight);
+    --lyric-sung: var(--imm-accent-text);
+    --lyric-active: var(--text);
+    --star: var(--imm-highlight);
+    --special: var(--imm-special);
+    --special-marker: var(--imm-special);
+    --selected-marker: var(--imm-special);
+  }
 
   [sfc-name='Explicit'] svg { fill: var(--warning); }
   [sfc-name='RouterView'] { --chip-color: var(--success-text); }
@@ -1069,7 +1104,7 @@ def importantize(css):
     def fix(m):
         decl = m.group(0)
         return decl if "!important" in decl else decl[:-1] + " !important;"
-    body = re.sub(r"(?<=[{;\s])(?:--)?[A-Za-z][\w-]*\s*:[^;{}]+;", fix, body)
+    body = re.sub(r"(?<=[{;\s])-{0,2}[A-Za-z][\w-]*\s*:[^;{}]+;", fix, body)
     for n, kf in enumerate(keep):
         body = body.replace(f"__KF{n}__", kf)
     return body
@@ -1101,8 +1136,11 @@ COLOR_RE = re.compile(r"color-mix\([^()]*(?:\([^()]*\)[^()]*)*\)|rgba?\([^)]*\)|
 def assert_mode_geometry(tokens):
     """Token values may differ in colour only: shadows, gradients and stacks need the same
     layer count and geometry in both modes."""
+    missing = tokens["dark"].keys() ^ tokens["light"].keys()
+    if missing:
+        raise SystemExit(f"tokens missing from one appearance: {sorted(missing)}")
     for k in tokens["dark"]:
-        d, l = str(tokens["dark"][k]), str(tokens["light"].get(k, ""))
+        d, l = str(tokens["dark"][k]), str(tokens["light"][k])
         if re.fullmatch(r"[\d.]+", d) and re.fullmatch(r"[\d.]+", l):
             continue                                   # pure alpha/strength numbers
         if COLOR_RE.sub("C", d) != COLOR_RE.sub("C", l):
@@ -1118,17 +1156,18 @@ ROLES = {
     "text-muted":      (TEXT_SURF + ["selection-bg", "row-hover"], 4.5),
     "link":            (TEXT_SURF + ["selection-bg", "row-hover"], 4.5),
     "accent-text":     (TEXT_SURF + ["selection-bg", "row-hover"], 4.5),
-    "accent-icon":     (TEXT_SURF, 3.0),
+    "accent-icon":     (TEXT_SURF + ["surface-2", "current-card", "row-hover", "nav-hover"], 3.0),
     "accent-ui":       (TEXT_SURF + ["surface-2", "selected-bg", "row-hover"], 3.0),
     "accent-label":    (["bg-crust"], 4.5),
     "success-label":   (["bg-crust"], 4.5),
-    "special-marker":  (["selected-bg", "bg-mantle", "bg-crust"], 3.0),
+    "special-marker":  (["selected-bg", "bg-mantle", "bg-crust", "current-card"], 3.0),
     "on-accent":       (["accent"], 4.5),
     "on-nav-fill":     (["nav-fill"], 4.5),
     "on-danger":       (["danger-fill"], 4.5),
     "on-success":      (["success-fill"], 4.5),
     "danger":          (TEXT_SURF, 3.0), "warning": (TEXT_SURF, 3.0), "success": (TEXT_SURF, 3.0),
     "special":         (TEXT_SURF, 3.0), "highlight": (TEXT_SURF, 3.0),
+    "highlight-text":  (TEXT_SURF, 4.5),
     "danger-text":     (TEXT_SURF, 4.5), "success-text": (TEXT_SURF, 4.5), "warning-text": (TEXT_SURF, 4.5),
     "control-border":  (["bg-base", "bg-mantle", "surface-1"], 3.0),
     "control-off":     (["bg-base", "bg-mantle", "surface-1"], 3.0),
@@ -1136,16 +1175,16 @@ ROLES = {
 }
 # roles that resolve to other roles (Aurora / Cider indirections)
 ALIASES = {"nav-icon": "accent-icon", "loved": "danger", "star": "highlight", "chip-color": "accent-text",
-           "lyric-sweep": "highlight", "lyric-sung": "accent-text", "lyric-active": "text",
+           "lyric-sweep": "highlight-text", "lyric-sung": "accent-text", "lyric-active": "text",
            "selected-marker": "special-marker", "pill-color": "text"}
 # Snow Storm on artwork/scrims and the fixed dark immersive context are checked separately
 EXEMPT = {"systemSecondary-onDark", "text-on-art"}
 DECL_RE = re.compile(r"(?<![-\w])(color|fill|outline-color|--defaultColor|--gradientColor|--pill-color)\s*:\s*([^;}]+)")
 
-def check_roles(css, name, mode_toks):
+def check_role_names(css, name):
     body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     body = re.sub(r"@font-face\s*\{[^}]*\}", "", body)
-    # immersive overrides its own tokens (fixed dark context, checked in mode_tokens)
+    # The fixed dark player context is checked separately against glass over white art.
     body = re.sub(r"\[class\*='immersive-player'\] \{[^}]*\}", "", body)
     for prop, val in DECL_RE.findall(body):
         for tok in re.findall(r"var\(--([\w-]+)", val):
@@ -1154,10 +1193,15 @@ def check_roles(css, name, mode_toks):
                 continue
             if tok not in ROLES:
                 raise SystemExit(f"{name}: '{prop}: {val.strip()[:50]}' uses --{tok}, which has no role (fg/bg pair) in ROLES")
+
+
+def check_contrast(slug, mode_toks):
     for mode, t in mode_toks.items():
+        for role, target in IMM_ROLES.items():
+            check(f"{mode}/{slug} immersive {role}/glass over white art", t["imm-" + role], IMM_OVER_WHITE, target)
         for role, (bgs, tgt) in ROLES.items():
             for bg in bgs:
-                check(f"{mode} role {role}/{bg}", t[role], t[bg], tgt)
+                check(f"{mode}/{slug} role {role}/{bg}", t[role], t[bg], tgt)
 
 # ---------------------------------------------------------------- live selector check (F13)
 LIVE_IDS = HERE / "local" / "tools" / "cider-live-identifiers.txt.gz"
@@ -1207,28 +1251,36 @@ REQUIRED_SELECTORS = ["[class*='immersive-player'] {", ".notification-center", "
     ".queue-info-bar", ".profile-tab", ".blur-surface", ".new-shell-page-container", ".frow.library-song-item.alt-row",
     ".nav-button-content", "::-webkit-scrollbar-thumb", ".gallery-item-card", "[sfc-name='AlbumPlaybackActions'] .c-btn"]
 
-def main():
-    tokens = {m: mode_tokens(m) for m in ("dark", "light")}
-    files = {"main.css": base_css(tokens), "aurora.css": aurora_css(tokens)}
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Build and validate Nord for Cider.")
+    parser.add_argument("--report", action="store_true", help="show worst contrast ratios")
+    parser.add_argument("--check", action="store_true", help="verify shipped files without writing")
+    args = parser.parse_args(argv)
+    CHECKS.clear()
+    scrim_bg = mix("#ffffff", "#000000", SCRIM)
+    check("art caption (90% Snow Storm) / scrim over white", mix(scrim_bg, NORD[6], 0.9), scrim_bg, 4.5)
+
+    accents = {slug: accent_pair(NORD[idx]) for slug, _, idx in ACCENTS}
+    tokens = {mode: mode_tokens(mode, accents["frost"][mode]) for mode in SURFACES}
+    files = {"main.css": base_css(tokens), "aurora.css": aurora_css()}
     for slug, label, idx in ACCENTS[1:]:
-        files[f"accent-{slug}.css"] = accent_css(slug, label, idx)
+        files[f"accent-{slug}.css"] = accent_css(label, idx, accents[slug])
     files["theme.yml"] = theme_yml()
 
     for name, text in files.items():
         if name.endswith(".css"):
             assert_token_only_modes(text, name)
-    assert_mode_geometry(tokens)
-    for name, text in files.items():
-        if name.endswith('.css'):
             check_context_scopes(text, name)
+            check_role_names(text, name)
+    assert_mode_geometry(tokens)
+    assert_mode_geometry(HC)
     check_live_selectors(files)
-    accent_sets = {"frost": tokens}
-    for slug, label, idx in ACCENTS[1:]:
-        accent_sets[slug] = {m: {**tokens[m], **accent_tokens(NORD[idx], m)} for m in ("dark", "light")}
-    accent_sets["high-contrast"] = {m: {**tokens[m], **HC[m]} for m in ("dark", "light")}
-    for slug, toks in accent_sets.items():
-        for name in ("main.css", "aurora.css"):
-            check_roles(files[name], f"{name}+{slug}", toks)
+    for slug, pair in accents.items():
+        assert_mode_geometry(pair)
+        normal = {m: {**tokens[m], **pair[m]} for m in SURFACES}
+        high = {m: {**normal[m], **HC[m]} for m in SURFACES}
+        for variant, values in ((slug, normal), (slug + "/high-contrast", high)):
+            check_contrast(variant, values)
     missing = [sel for sel in REQUIRED_SELECTORS if sel not in files["main.css"]]
     if missing:
         raise SystemExit(f"main.css lost required component rules: {missing}")
@@ -1238,7 +1290,7 @@ def main():
         key = label.split(" ", 1)[1]
         if key not in worst or r < worst[key][0]:
             worst[key] = (r, label, fg, bg, tgt)
-    if "--report" in sys.argv:
+    if args.report:
         for key, (r, label, fg, bg, tgt) in sorted(worst.items()):
             print(f"  min {key:28s} {r:5.2f}:1 (target {tgt}) worst={label} {fg} on {bg}")
     if bad:
@@ -1246,11 +1298,19 @@ def main():
             print("FAIL", b)
         raise SystemExit(1)
 
+    if args.check:
+        stale = [name for name, text in files.items()
+                 if not (HERE / name).is_file() or (HERE / name).read_bytes().replace(b"\r\n", b"\n") != text.encode("utf-8")]
+        if stale:
+            raise SystemExit("Missing or stale files: " + ", ".join(stale) + ". Run python3 build.py")
+        print(f"verified {len(files)} files, {len(CHECKS)} contrast checks passed")
+        return
+
     (HERE / "preview").mkdir(exist_ok=True)
     for name, text in files.items():
-        (HERE / name).write_text(text)
+        (HERE / name).write_bytes(text.encode("utf-8"))
         if name.endswith(".css"):
-            (HERE / "preview" / name).write_text(importantize(text))
+            (HERE / "preview" / name).write_bytes(importantize(text).encode("utf-8"))
     print(f"built {len(files)} files, {len(CHECKS)} contrast checks passed")
 
 if __name__ == "__main__":

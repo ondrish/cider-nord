@@ -21,10 +21,10 @@ html body.body--dark {
   --selected-bg: #3c4952;
   --special-marker: #b48ead;
   --accent-soft: #3e4a54;
-  --imm-accent-text: #8fbcbb;
+  --imm-accent-text: #accccd;
   --imm-accent-icon: #8fbcbb;
   --imm-accent-ui: #8fbcbb;
-  --imm-link: #96b1cb;
+  --imm-link: #b6c8da;
   --imm-selection-bg: #3b4252;
   --imm-selected-bg: #3c4952;
   --imm-current-card: #434c5e;
@@ -42,10 +42,10 @@ html body.body--light {
   --selected-bg: #cfdde2;
   --special-marker: #8d748d;
   --accent-soft: #dde7eb;
-  --imm-accent-text: #8fbcbb;
+  --imm-accent-text: #accccd;
   --imm-accent-icon: #8fbcbb;
   --imm-accent-ui: #8fbcbb;
-  --imm-link: #96b1cb;
+  --imm-link: #b6c8da;
   --imm-selection-bg: #3b4252;
   --imm-selected-bg: #3c4952;
   --imm-current-card: #434c5e;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Adjusted immersive player contrast over bright covers, including Aurora lyrics and favourite stars.
+- Raised icon contrast on hovered buttons and on the current queue item.
+- Strengthened reduced-motion rules for notification menus, buttons and list items.
+- Added a read-only `--check` build option and regression tests. High Contrast checks now run
+  with every accent. Preview CSS also marks prefixed declarations as important.
+
 ## 1.1.1 (2026-10-08)
 
 ### Fixed
